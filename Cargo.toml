@@ -5,6 +5,7 @@ edition = "2021"
 
 [dependencies]
 tokio = { version = "1.36", features = ["full"] }
+tokio-util = "0.7"
 axum = "0.7"
 sysinfo = "0.30"
 serde = { version = "1.0", features = ["derive"] }
@@ -22,3 +23,4 @@ chrono = { version = "0.4", features = ["serde"] }
 plotters = { version = "0.3", default-features = false, features = ["svg_backend", "bitmap_backend", "bitmap_encoder", "line_series", "area_series", "ab_glyph", "ttf", "font-kit"] }
 image = { version = "0.24", default-features = false, features = ["png"] }
 base64 = "0.21"
+subtle = "2.6"
