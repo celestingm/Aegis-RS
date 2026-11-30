@@ -269,7 +269,7 @@ cargo clippy --all-targets -- -D warnings
 cargo fmt --check
 ```
 
-The code base includes unit tests for configuration validation, metrics rendering, the orchestrator and the notification adapter.
+There are 26 unit tests (10 orchestrator, 8 config loader, 7 API, 1 notification adapter), covering pure logic: backoff, configuration validation, Prometheus rendering and webhook authorization. There are no integration tests.
 
 ---
 
@@ -282,16 +282,17 @@ graph TD
     User((User / Browser)) --> Presentation
     subgraph "Aegis-RS Core"
         Presentation["Presentation\n(Axum HTTP API)"] --> Application
-        Application["Application\n(Orchestrator)"] --> Domain
+        Application["Application\n(Orchestrator)"] -->|Depends on ports| Domain
         Infrastructure["Infrastructure\n(Docker CLI, Sysinfo, Notifiers)"] -.->|Implements Ports| Domain
-        Application -->|Uses| Infrastructure
+        Main["main.rs\n(composition root)"] -->|Injects adapters| Application
+        Main --> Infrastructure
     end
     Domain["Domain\n(Entities & Ports)"]
 ```
 
-- **Domain** — Entities (`SystemMetrics`, `Alert`, `HealthStatus`, `Config`) and port trait definitions. It performs no I/O and does not depend on the other layers; it uses only the standard library and serde.
-- **Application** — The `Orchestrator` loop driving health checks, remediation, graph generation and notification dispatch.
-- **Infrastructure** — Adapters: `SystemMonitor` (sysinfo), `DockerMonitor` and `SystemRemediator` (docker CLI, journalctl), `WebhookNotifier` (reqwest), `FileConfigLoader`.
+- **Domain** — Entities (`SystemMetrics`, `Alert`, `HealthStatus`, `Config`) and port trait definitions. It performs no I/O and does not depend on the other layers; its only external dependencies are `serde`, `anyhow` and `async_trait`, besides the standard library.
+- **Application** — The `Orchestrator` loop driving health checks, remediation, graph generation and notification dispatch. It depends on the domain port traits and imports nothing from `infrastructure`. Graph rendering (`graph_generator`) uses `plotters` and `image` directly.
+- **Infrastructure** — Adapters implementing the domain ports and wired in by `main.rs`: `SystemMonitor` (sysinfo), `DockerMonitor` and `SystemRemediator` (docker CLI, journalctl), `WebhookNotifier` (reqwest), `FileConfigLoader`.
 - **Presentation** — Axum HTTP server exposing the metrics, graph and webhook endpoints.
 
 ---
