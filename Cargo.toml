@@ -2,6 +2,10 @@
 name = "aegis-rs"
 version = "0.1.0"
 edition = "2021"
+description = "Monitors a host and its Docker containers, restarts failing services automatically and sends webhook alerts"
+license = "MIT"
+repository = "https://github.com/celestingm/Aegis-RS"
+rust-version = "1.87"
 
 [dependencies]
 tokio = { version = "1.36", features = ["full"] }
@@ -13,7 +17,6 @@ serde_json = "1.0"
 anyhow = "1.0"
 tracing = "0.1"
 tracing-subscriber = "0.3"
-tower = { version = "0.4", features = ["util"] }
 async-trait = "0.1"
 tower-http = { version = "0.5", features = ["trace"] }
 toml = "0.8"
@@ -22,5 +25,4 @@ reqwest = { version = "0.12", features = ["json", "multipart"] }
 chrono = { version = "0.4", features = ["serde"] }
 plotters = { version = "0.3", default-features = false, features = ["svg_backend", "bitmap_backend", "bitmap_encoder", "line_series", "area_series", "ab_glyph", "ttf", "font-kit"] }
 image = { version = "0.24", default-features = false, features = ["png"] }
-base64 = "0.21"
 subtle = "2.6"
