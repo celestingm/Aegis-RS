@@ -151,7 +151,10 @@ impl Orchestrator {
             let disk_usage = current_system_metrics.disk_usage_percent;
 
             if tick_count % 6 == 0 {
-                let mut h = self.history.lock().unwrap();
+                let mut h = self
+                    .history
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
                 h.pop_front();
                 h.push_back(current_system_metrics.clone());
             }
@@ -359,7 +362,10 @@ impl Orchestrator {
             }
 
             {
-                let mut guard = self.metrics.lock().unwrap();
+                let mut guard = self
+                    .metrics
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
                 *guard = SystemMetrics {
                     services: service_statuses,
                     ..current_system_metrics
@@ -405,8 +411,14 @@ impl Orchestrator {
         }
 
         let (message, png_data) = {
-            let metrics = self.metrics.lock().unwrap();
-            let history = self.history.lock().unwrap();
+            let metrics = self
+                .metrics
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let history = self
+                .history
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
 
             let mut msg = String::new();
             msg.push_str("**System Status Report**\n");
@@ -458,7 +470,10 @@ impl Orchestrator {
             }
 
             let previous_id = {
-                let guard = self.last_discord_msg_id.lock().unwrap();
+                let guard = self
+                    .last_discord_msg_id
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
                 guard.get(&webhook.url).cloned()
             };
 
@@ -473,7 +488,10 @@ impl Orchestrator {
                 .await
             {
                 Ok(Some(new_id)) => {
-                    let mut guard = self.last_discord_msg_id.lock().unwrap();
+                    let mut guard = self
+                        .last_discord_msg_id
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner);
                     guard.insert(webhook.url.clone(), new_id);
                 }
                 Ok(None) => {}
