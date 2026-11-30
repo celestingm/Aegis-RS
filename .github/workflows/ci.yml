@@ -2,7 +2,12 @@ name: Rust CI
 
 on:
   push:
+    branches: [main]
+    tags: ['v*']
   pull_request:
+
+permissions:
+  contents: read
 
 env:
   CARGO_TERM_COLOR: always
@@ -11,28 +16,27 @@ jobs:
   check:
     name: Check & Lint
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v4
 
       - name: Install Rust
-        uses: actions-rs/toolchain@v1
+        uses: dtolnay/rust-toolchain@stable
         with:
-          profile: minimal
-          toolchain: stable
-          override: true
           components: rustfmt, clippy
+
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@v2
 
       - name: Install System Dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y libfontconfig1-dev
+
       - name: Check Formatting
         run: cargo fmt -- --check
 
       - name: Clippy (Linting)
-        run: cargo clippy -- -D warnings
+        run: cargo clippy --all-targets -- -D warnings
 
       - name: Build Release
         run: cargo build --verbose --release
@@ -41,27 +45,38 @@ jobs:
         run: cargo test --verbose
 
       - name: Upload Binary
-        if: github.ref == 'refs/heads/main'
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/'))
         uses: actions/upload-artifact@v4
         with:
           name: aegis-rs-linux
           path: target/release/aegis-rs
+          if-no-files-found: error
+
+  release:
+    name: Release
+    needs: check
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/'))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download Binary
+        uses: actions/download-artifact@v4
+        with:
+          name: aegis-rs-linux
+          path: dist
 
       - name: Create Release (Tag)
         if: startsWith(github.ref, 'refs/tags/')
-        uses: softprops/action-gh-release@v1
+        uses: softprops/action-gh-release@v2
         with:
-          files: target/release/aegis-rs
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          files: dist/aegis-rs
 
       - name: Create Nightly Release
         if: github.ref == 'refs/heads/main'
-        uses: softprops/action-gh-release@v1
+        uses: softprops/action-gh-release@v2
         with:
           name: Nightly Build
           tag_name: nightly
           prerelease: true
-          files: target/release/aegis-rs
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          files: dist/aegis-rs
