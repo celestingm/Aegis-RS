@@ -4,8 +4,8 @@ use async_trait::async_trait;
 
 #[async_trait]
 pub trait MonitorPort: Send + Sync {
-    fn check_service(&self, name: &str) -> HealthStatus;
-    fn discover_services(&self) -> Vec<String>;
+    async fn check_service(&self, name: &str) -> Result<HealthStatus>;
+    async fn discover_services(&self) -> Result<Vec<String>>;
     async fn get_system_metrics(&self) -> crate::domain::entities::SystemMetrics;
 }
 
@@ -14,7 +14,6 @@ pub trait RemediationPort: Send + Sync {
     async fn heal(&self, action: Action) -> Result<()>;
 }
 
-#[async_trait]
 #[async_trait]
 pub trait NotificationPort: Send + Sync {
     async fn send_alert(&self, config: &crate::domain::entities::WebhookConfig, alert: Alert);

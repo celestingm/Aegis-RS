@@ -1,9 +1,20 @@
 use serde::Serialize;
+use std::collections::HashSet;
+use std::sync::{Arc, RwLock};
+
+/// Names of the Docker services currently supervised: the static
+/// `docker_services` list, or the last successful label-based discovery.
+/// Written by the orchestrator each tick, read by the API (restart allowlist).
+/// The lock is only held for short, synchronous sections (never across `.await`).
+pub type MonitoredServices = Arc<RwLock<HashSet<String>>>;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub enum HealthStatus {
     Healthy,
     Critical(String),
+    /// The check itself failed (e.g. Docker daemon unreachable): the real
+    /// state of the service is not known. Never triggers a heal.
+    Unknown(String),
 }
 
 #[derive(Debug, Clone, Serialize)]

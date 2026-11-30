@@ -1,7 +1,13 @@
 use crate::domain::entities::HealthStatus;
 use crate::domain::ports::MonitorPort;
-use std::process::Command;
+use anyhow::{bail, Context, Result};
+use std::process::Output;
+use std::time::Duration;
+use tokio::process::Command;
+use tokio::time::timeout;
 use tracing::error;
+
+const DOCKER_TIMEOUT: Duration = Duration::from_secs(10);
 
 pub struct DockerMonitor;
 
@@ -11,27 +17,55 @@ impl DockerMonitor {
     }
 }
 
+async fn run_docker(args: &[&str]) -> Result<Output> {
+    let output = Command::new("docker")
+        .args(args)
+        .kill_on_drop(true)
+        .output();
+    timeout(DOCKER_TIMEOUT, output)
+        .await
+        .with_context(|| format!("docker {} timed out", args[0]))?
+        .with_context(|| format!("Failed to execute docker {}", args[0]))
+}
+
+fn is_missing_container(stderr: &str) -> bool {
+    stderr.contains("No such object") || stderr.contains("No such container")
+}
+
 #[async_trait::async_trait]
 impl MonitorPort for DockerMonitor {
-    fn check_service(&self, service_name: &str) -> HealthStatus {
-        let output = Command::new("docker")
-            .args(["inspect", "-f", "{{.State.Running}}", service_name])
-            .output();
+    async fn check_service(&self, service_name: &str) -> Result<HealthStatus> {
+        let output = run_docker(&[
+            "inspect",
+            "--type",
+            "container",
+            "-f",
+            "{{.State.Running}}",
+            "--",
+            service_name,
+        ])
+        .await?;
 
-        match output {
-            Ok(output) => {
-                let stdout = String::from_utf8_lossy(&output.stdout);
-                if stdout.trim() == "true" {
-                    HealthStatus::Healthy
-                } else {
-                    error!("Service {} is NOT running", service_name);
-                    HealthStatus::Critical(format!("Service {} is down", service_name))
-                }
+        if !output.status.success() {
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            if is_missing_container(&stderr) {
+                error!("Service {} not found", service_name);
+                return Ok(HealthStatus::Critical(format!(
+                    "Service {} not found",
+                    service_name
+                )));
             }
-            Err(e) => {
-                error!("Failed to check service {}: {}", service_name, e);
-                HealthStatus::Critical(format!("Docker check failed: {}", e))
-            }
+            bail!("docker inspect failed: {}", stderr.trim());
+        }
+
+        if String::from_utf8_lossy(&output.stdout).trim() == "true" {
+            Ok(HealthStatus::Healthy)
+        } else {
+            error!("Service {} is NOT running", service_name);
+            Ok(HealthStatus::Critical(format!(
+                "Service {} is down",
+                service_name
+            )))
         }
     }
 
@@ -46,30 +80,28 @@ impl MonitorPort for DockerMonitor {
         }
     }
 
-    fn discover_services(&self) -> Vec<String> {
-        let output = Command::new("docker")
-            .args([
-                "ps",
-                "--filter",
-                "label=aegis.monitor=true",
-                "--format",
-                "{{.Names}}",
-            ])
-            .output();
+    async fn discover_services(&self) -> Result<Vec<String>> {
+        let output = run_docker(&[
+            "ps",
+            "--filter",
+            "label=aegis.monitor=true",
+            "--format",
+            "{{.Names}}",
+        ])
+        .await?;
 
-        match output {
-            Ok(output) => {
-                let stdout = String::from_utf8_lossy(&output.stdout);
-                stdout
-                    .lines()
-                    .map(|s| s.trim().to_string())
-                    .filter(|s| !s.is_empty())
-                    .collect()
-            }
-            Err(e) => {
-                error!("Failed to discover containers: {}", e);
-                vec![]
-            }
+        if !output.status.success() {
+            bail!(
+                "docker ps failed: {}",
+                String::from_utf8_lossy(&output.stderr).trim()
+            );
         }
+
+        Ok(String::from_utf8_lossy(&output.stdout)
+            .lines()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(String::from)
+            .collect())
     }
 }

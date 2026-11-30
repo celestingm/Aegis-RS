@@ -1,79 +1,105 @@
 use crate::domain::entities::{HealthStatus, SystemMetrics};
 use crate::domain::ports::MonitorPort;
-use std::sync::Mutex;
+use anyhow::Result;
+use std::sync::{Arc, Mutex};
 use sysinfo::{Disks, System};
+use tracing::error;
 
-pub struct SystemMonitor {
-    sys: Mutex<System>,
-    disks: Mutex<Disks>,
+struct Probe {
+    sys: System,
+    disks: Disks,
 }
 
-impl SystemMonitor {
-    pub fn new() -> Self {
-        let mut sys = System::new_all();
-        sys.refresh_all();
-        let disks = Disks::new_with_refreshed_list();
-        Self {
-            sys: Mutex::new(sys),
-            disks: Mutex::new(disks),
-        }
-    }
-}
+impl Probe {
+    fn collect(&mut self) -> SystemMetrics {
+        self.sys.refresh_cpu_usage();
+        self.sys.refresh_memory();
+        self.disks.refresh_list();
 
-#[async_trait::async_trait]
-impl MonitorPort for SystemMonitor {
-    fn check_service(&self, _name: &str) -> HealthStatus {
-        HealthStatus::Healthy
-    }
-
-    fn discover_services(&self) -> Vec<String> {
-        vec![]
-    }
-
-    async fn get_system_metrics(&self) -> SystemMetrics {
-        let mut sys = self.sys.lock().unwrap();
-        let mut disks = self.disks.lock().unwrap();
-
-        sys.refresh_all();
-        disks.refresh_list();
-
-        // Disk Usage (Root Partition)
-        let mut disk_usage_percent = 0;
-        for disk in &*disks {
-            if disk.mount_point().to_string_lossy() == "/" {
+        let disk_usage_percent = self
+            .disks
+            .iter()
+            .find(|disk| disk.mount_point() == std::path::Path::new("/"))
+            .map(|disk| {
                 let total = disk.total_space();
-                let available = disk.available_space();
-                let used = total - available;
+                let used = total.saturating_sub(disk.available_space());
                 if total > 0 {
-                    disk_usage_percent = ((used as f64 / total as f64) * 100.0) as u8;
+                    ((used as f64 / total as f64) * 100.0) as u8
+                } else {
+                    0
                 }
-                break;
-            }
-        }
+            })
+            .unwrap_or(0);
 
-        // CPU Usage (Global)
-        let cpu_usage_percent = sys.global_cpu_info().cpu_usage() as u8;
+        let cpu_usage_percent = self.sys.global_cpu_info().cpu_usage() as u8;
 
-        // RAM Usage
-        let total_ram = sys.total_memory() as f64;
-        let used_ram = sys.used_memory() as f64;
+        let total_ram = self.sys.total_memory() as f64;
+        let used_ram = self.sys.used_memory() as f64;
         let ram_usage_percent = if total_ram > 0.0 {
             ((used_ram / total_ram) * 100.0) as u8
         } else {
             0
         };
 
-        // Convert bytes to GB for display
-        let ram_total_gb = (total_ram / 1_073_741_824.0) as f32;
-        let ram_used_gb = (used_ram / 1_073_741_824.0) as f32;
-
         SystemMetrics {
             disk_usage_percent,
             cpu_usage_percent,
             ram_usage_percent,
-            ram_total_gb,
-            ram_used_gb,
+            ram_total_gb: (total_ram / 1_073_741_824.0) as f32,
+            ram_used_gb: (used_ram / 1_073_741_824.0) as f32,
             services: vec![], // Services are filled by DockerMonitor
         }
+    }
+}
+
+pub struct SystemMonitor {
+    probe: Arc<Mutex<Probe>>,
+}
+
+impl SystemMonitor {
+    pub fn new() -> Self {
+        let mut sys = System::new();
+        sys.refresh_cpu_usage();
+        sys.refresh_memory();
+        Self {
+            probe: Arc::new(Mutex::new(Probe {
+                sys,
+                disks: Disks::new_with_refreshed_list(),
+            })),
+        }
+    }
+}
+
+#[async_trait::async_trait]
+impl MonitorPort for SystemMonitor {
+    async fn check_service(&self, _name: &str) -> Result<HealthStatus> {
+        Ok(HealthStatus::Healthy)
+    }
+
+    async fn discover_services(&self) -> Result<Vec<String>> {
+        Ok(vec![])
+    }
+
+    async fn get_system_metrics(&self) -> SystemMetrics {
+        let probe = Arc::clone(&self.probe);
+        let collected = tokio::task::spawn_blocking(move || {
+            probe
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .collect()
+        })
+        .await;
+
+        collected.unwrap_or_else(|e| {
+            error!("System metrics collection failed: {}", e);
+            SystemMetrics {
+                disk_usage_percent: 0,
+                cpu_usage_percent: 0,
+                ram_usage_percent: 0,
+                ram_total_gb: 0.0,
+                ram_used_gb: 0.0,
+                services: vec![],
+            }
+        })
     }
 }
