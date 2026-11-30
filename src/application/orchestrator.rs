@@ -186,7 +186,7 @@ impl Orchestrator {
                             discovery_failing = true;
                             self.broadcast_alert(Alert {
                                 text: format!(
-                                    "⚠️ Docker service discovery failed: {:#}. Monitoring the last known {} services.",
+                                    "Docker service discovery failed: {:#}. Monitoring the last known {} services.",
                                     e,
                                     last_discovered.len()
                                 ),
@@ -226,7 +226,7 @@ impl Orchestrator {
                         if unknown_services.insert(service.clone()) {
                             self.broadcast_alert(Alert {
                                 text: format!(
-                                    "❓ Service {} status is UNKNOWN: health check failed ({}).",
+                                    "Service {} status is UNKNOWN: health check failed ({}).",
                                     service, reason
                                 ),
                                 level: "warning".to_string(),
@@ -284,7 +284,7 @@ impl Orchestrator {
                 info!("Service {} is critical. Attempting heal...", service);
 
                 let alert = Alert {
-                    text: format!("🚨 Service {} is DOWN. Restarting...", service),
+                    text: format!("Service {} is DOWN. Restarting...", service),
                     level: "critical".to_string(),
                     timestamp: Local::now().to_rfc3339(),
                     data: Some(AlertData {
@@ -340,7 +340,7 @@ impl Orchestrator {
                     info!("Disk usage critical ({}%). Cleaning logs...", disk_usage);
 
                     let alert = Alert {
-                        text: format!("💾 Disk Usage Critical: {}%. Cleaning logs...", disk_usage),
+                        text: format!("Disk Usage Critical: {}%. Cleaning logs...", disk_usage),
                         level: "warning".to_string(),
                         timestamp: Local::now().to_rfc3339(),
                         data: Some(AlertData {
