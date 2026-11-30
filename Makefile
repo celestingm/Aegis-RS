@@ -1,6 +1,6 @@
 # Aegis-RS Makefile
 
-.PHONY: all build check test clean run fmt lint ci
+.PHONY: all build check test clean run fmt fmt-check lint ci
 
 # Default target
 all: check test build
@@ -29,10 +29,14 @@ run:
 fmt:
 	cargo fmt
 
-# Lint code
+# Check formatting without modifying files (as in CI)
+fmt-check:
+	cargo fmt -- --check
+
+# Lint code (as in CI)
 lint:
-	cargo clippy -- -D warnings
+	cargo clippy --all-targets -- -D warnings
 
 # Run full CI suite locally (Format, Lint, Test, Build)
-ci: fmt lint test build
+ci: fmt-check lint test build
 	@echo "All CI checks passed!"
