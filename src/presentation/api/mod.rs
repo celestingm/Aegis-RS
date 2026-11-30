@@ -57,8 +57,16 @@ pub async fn start_server(
 use crate::application::graph_generator;
 
 async fn get_graph(State(state): State<AppState>) -> Html<String> {
-    let metrics = state.metrics.lock().unwrap().clone();
-    let history = state.history.lock().unwrap().clone();
+    let metrics = state
+        .metrics
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone();
+    let history = state
+        .history
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone();
 
     let svg_content = graph_generator::generate_svg_string(&history, &metrics)
         .unwrap_or_else(|e| format!("<svg><text>Error generating graph: {}</text></svg>", e));
@@ -85,7 +93,11 @@ async fn get_graph(State(state): State<AppState>) -> Html<String> {
 
 async fn get_metrics(State(state): State<AppState>) -> impl axum::response::IntoResponse {
     // Hold the lock only long enough to clone.
-    let metrics = state.metrics.lock().unwrap().clone();
+    let metrics = state
+        .metrics
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone();
     (
         [(
             axum::http::header::CONTENT_TYPE,
