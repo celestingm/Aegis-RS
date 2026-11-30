@@ -1,14 +1,41 @@
-api_port = 3001
-secret_token = "change-me-to-a-secure-token"
+# Aegis-RS example configuration.
+#
+# Copy this file to config.toml and edit it. Aegis-RS refuses to start if the
+# configuration is missing or invalid:
+#   - secret_token is required, at least 16 characters, with no whitespace;
+#     the placeholders "change-me" and "change-me-to-a-secure-token" are rejected.
+#   - disk_threshold must be between 1 and 100.
+#   - webhook URLs must use https://.
+#   - provider must be one of: discord, slack, teams.
+#
+# Generate a token with, for example:
+#   openssl rand -hex 32
+
+# Port of the HTTP API (/metrics, /graph, /webhook). Default: 3000.
+api_port = 3000
+
+# Bearer token required by POST /webhook. Replace this value before starting.
+secret_token = "change-me"  # placeholder: the service refuses to start until this is replaced
+
+# Disk usage (percent) above which the clean_logs remediation runs.
 disk_threshold = 90
+
+# Docker containers to supervise (container names). If omitted, Aegis-RS
+# supervises the running containers that carry the label aegis.monitor=true.
+# POST /webhook restart only accepts names listed here.
 docker_services = ["grafana", "prometheus", "backend", "frontend"]
 
-# Example Discord Webhook
+# Discord webhook (status message is edited in place)
 [[webhooks]]
 url = "https://discord.com/api/webhooks/YOUR_WEBHOOK_ID/YOUR_WEBHOOK_TOKEN"
 provider = "discord"
 
-# Example Teams Webhook
+# Slack webhook
+# [[webhooks]]
+# url = "https://hooks.slack.com/services/YOUR/SLACK/HOOK"
+# provider = "slack"
+
+# Microsoft Teams webhook
 # [[webhooks]]
 # url = "https://your-teams-webhook-url"
 # provider = "teams"
