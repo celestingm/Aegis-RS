@@ -3,3 +3,7 @@ config.toml
 config.toml.bak
 *.env
 .env
+*.log
+*.pem
+*.key
+*.db
