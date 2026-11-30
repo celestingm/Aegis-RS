@@ -35,4 +35,4 @@ lint:
 
 # Run full CI suite locally (Format, Lint, Test, Build)
 ci: fmt lint test build
-	@echo "All CI checks passed! ✅"
+	@echo "All CI checks passed!"
