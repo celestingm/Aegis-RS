@@ -238,7 +238,7 @@ docker run --rm \
 
 ### systemd
 
-No unit file is shipped with the repository. The following is an example to adapt. It assumes the binary is installed at `/usr/local/bin/aegis-rs` and the config at `/etc/aegis/config.toml`.
+A unit file is provided in [`packaging/aegis-rs.service`](packaging/aegis-rs.service); adapt it to your setup. It assumes the binary is installed at `/usr/local/bin/aegis-rs` and the config at `/etc/aegis/config.toml`.
 
 ```bash
 sudo useradd --system --no-create-home --shell /usr/sbin/nologin --groups docker aegis
@@ -247,35 +247,8 @@ sudo install -m 0640 -o root -g aegis config.toml /etc/aegis/config.toml
 sudo install -m 0755 target/release/aegis-rs /usr/local/bin/aegis-rs
 ```
 
-```ini
-# /etc/systemd/system/aegis-rs.service
-[Unit]
-Description=Aegis-RS monitoring and self-healing agent
-After=network-online.target docker.service
-Wants=network-online.target
-Requires=docker.service
-
-[Service]
-Type=simple
-User=aegis
-Group=aegis
-SupplementaryGroups=docker
-ExecStart=/usr/local/bin/aegis-rs --config /etc/aegis/config.toml
-Restart=on-failure
-RestartSec=5
-# The application allows up to 45 s to stop; keep this value above it.
-TimeoutStopSec=60
-
-# Basic hardening
-NoNewPrivileges=true
-ProtectSystem=strict
-ProtectHome=true
-PrivateTmp=true
-# Only needed if you use `webhook add` against this file as the service user.
-# ReadWritePaths=/etc/aegis
-
-[Install]
-WantedBy=multi-user.target
+```bash
+sudo install -m 0644 packaging/aegis-rs.service /etc/systemd/system/aegis-rs.service
 ```
 
 ```bash
